@@ -1,14 +1,18 @@
 name: Nightly Release
 
 on:
-  workflow_dispatch: 
+  workflow_dispatch:
+
   push:
     branches:
-    - 'main'
+      - main
     paths-ignore:
       - '.gitignore'
       - '*.md'
       - '.github/*.md'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -16,31 +20,59 @@ jobs:
     runs-on: windows-latest
 
     steps:
-    - name: Checkout
-      uses: actions/checkout@v6
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          lfs: true
+          submodules: recursive
 
-    - name: Setup msbuild
-      uses: microsoft/setup-msbuild@v2
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
 
-    - name: Build
-      run: MSBuild.exe MinecraftConsoles.sln /p:Configuration=Release /p:Platform="Windows64"
+      - name: Verify Logo
+        shell: pwsh
+        run: |
+          $logo = "Minecraft.Client/Windows64Media/Media/logo-original.png"
 
-    - name: Zip Build
-      run: 7z a -r LCEWindows64.zip ./x64/Release/*
+          if (!(Test-Path $logo)) {
+            throw "Minecraft logo not found!"
+          }
 
-    - name: Update release
-      uses: andelf/nightly-release@main
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: nightly
-        name: Nightly Release
-        body: |
-          Requires at least Windows 7 and DirectX 11 compatible GPU to run. Compiled with MSVC v14.44.35207 in Release mode with Whole Program Optimization, as well as `/O2 /Ot /Oi /Ob3 /GF /fp:precise`.
-          
-          # 🚨 First time here? 🚨
-          If you've never downloaded the game before, you need to download `LCEWindows64.zip` and extract it to the folder where you'd like to keep the game. The other files are included in this `.zip` file!
-        files: |
+          Write-Host "Minecraft logo found successfully!"
+
+      - name: Build
+        run: |
+          MSBuild.exe MinecraftConsoles.sln /p:Configuration=Release /p:Platform="Windows64"
+
+      - name: Verify Build
+        shell: pwsh
+        run: |
+          if (!(Test-Path "./x64/Release/Minecraft.Client.exe")) {
+            throw "Minecraft.Client.exe was not generated!"
+          }
+
+      - name: Zip Build
+        run: |
+          7z a -r LCEWindows64.zip ./x64/Release/*
+
+      - name: Update Release
+        uses: andelf/nightly-release@main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: nightly
+          name: Nightly Release
+          body: |
+            Requires at least Windows 7 and a DirectX 11 compatible GPU to run.
+
+            Compiled with MSVC v14.44.35207 in Release mode with Whole Program Optimization.
+
+            # 🚨 First time here? 🚨
+
+            If you've never downloaded the game before, download `LCEWindows64.zip` and extract it to the folder where you'd like to keep the game.
+
+            The other files are included in this ZIP file!
+          files: |
             LCEWindows64.zip
             ./x64/Release/Minecraft.Client.exe
             ./x64/Release/Minecraft.Client.pdb
